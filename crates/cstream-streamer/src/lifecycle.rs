@@ -243,6 +243,60 @@ mod tests {
         assert!(argv.contains(&"--session".to_string()));
     }
 
+    /// `lock_desktop` is `Ok` only when the desktop ANSWERED the call, and a refusal carries
+    /// gdbus's own cause. The fake on PATH stands in for gdbus's EXIT STATUS, which is the
+    /// unit under test; it is not a mocked D-Bus service (R8: the live locker is the
+    /// desktop's own, exercised by the desktop, never simulated here).
+    #[test]
+    fn lock_desktop_is_ok_on_success_and_reports_a_serviceunknown_refusal() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Serialise the PATH mutation against other env-mutating tests.
+        static PATH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = PATH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let dir = std::env::temp_dir().join(format!("cstream-gdbus-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create the fake-gdbus dir");
+        let fake = dir.join("gdbus");
+        let write_fake = |body: &str| {
+            std::fs::write(&fake, body).expect("write the fake gdbus");
+            let mut perms = std::fs::metadata(&fake)
+                .expect("stat the fake")
+                .permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&fake, perms).expect("chmod the fake");
+        };
+
+        let old_path = std::env::var_os("PATH").unwrap_or_default();
+        let new_path = format!("{}:{}", dir.display(), old_path.to_string_lossy());
+        std::env::set_var("PATH", &new_path);
+
+        // Success: gdbus exits 0, the desktop answered.
+        write_fake("#!/bin/sh\nexit 0\n");
+        assert!(
+            lock_desktop().is_ok(),
+            "a desktop that answered the lock call must be Ok"
+        );
+
+        // Refusal: no locker answers ServiceUnknown, so gdbus exits non-zero.
+        write_fake(
+            "#!/bin/sh\n\
+             echo 'GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.ScreenSaver was not provided by any .service files' >&2\n\
+             exit 1\n",
+        );
+        let err = lock_desktop().expect_err("a missing locker must be a reported failure");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("refused"), "the refusal must be named: {msg}");
+        assert!(
+            msg.contains("ServiceUnknown"),
+            "gdbus's own cause must be carried: {msg}"
+        );
+
+        std::env::set_var("PATH", &old_path);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn it_locks_only_after_the_deadline_and_only_once() {
         let after = Duration::from_secs(60);
