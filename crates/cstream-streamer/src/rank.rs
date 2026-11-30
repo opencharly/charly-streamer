@@ -10,10 +10,12 @@
 //! | `nvidia`          | `Cuda`  | `memory:CUDAMemory` | `nvh264enc` |
 //! | `amdgpu` `i915` `xe` | `Va` | `memory:DMABuf` + vapostproc | `vah264enc` |
 //!
-//! Both paths were measured inside a pod-cdi pod with only CDI-injected driver
-//! user-space: CUDAMemory straight from waylanddisplaysrc into `nvh264enc` encodes
-//! (DMABuf into `nvh264enc` does not negotiate), and DMABuf through `vapostproc`
-//! into `vah264enc` encodes on radeonsi.
+//! The CUDA path is measured live: the browser bed reports
+//! `"encoder":"hardware:nvh264enc"` on `/dev/dri/renderD128` (Backend::Cuda
+//! straight from waylanddisplaysrc's CUDAMemory; DMABuf into `nvh264enc` does
+//! not negotiate). The VA path (DMABuf through `vapostproc` into `vah264enc`) is
+//! unit-tested but not yet live-proven on an `amdgpu`/`i915`/`xe` node — that
+//! live proof is opencharly/charly-streamer#28.
 //!
 //! Ranking: webrtcsink enumerates encoders ONCE, into a `LazyLock` `CODECS` table,
 //! and only considers those at `Rank::MARGINAL` or above. `vah264enc` registers at
