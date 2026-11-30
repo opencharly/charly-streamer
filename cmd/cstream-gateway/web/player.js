@@ -46,6 +46,9 @@ $("login-form").addEventListener("submit", async (e) => {
 let ws = null;
 let pc = null;
 let sessionId = null;
+// Guards against a second `startSession` between sending the first one and its
+// `sessionStarted` reply: `list` and `peerStatusChanged` can both arrive first.
+let sessionPending = false;
 let control = null;
 // The video stream's mid (from its transceiver): input is addressed to it, see controlMessage.
 let videoMid = null;
@@ -69,7 +72,8 @@ function start() {
 }
 
 function startSession(producerId) {
-  if (sessionId) return;
+  if (sessionId || sessionPending) return;
+  sessionPending = true;
   send({ type: "startSession", peerId: producerId });
 }
 
@@ -87,16 +91,19 @@ function onSignal(msg) {
       break;
     case "sessionStarted":
       sessionId = msg.sessionId;
+      sessionPending = false;
       break;
     case "peer":
       onPeer(msg);
       break;
     case "endSession":
       sessionId = null;
+      sessionPending = false;
       if (pc) pc.close();
       setState("ended");
       break;
     case "error":
+      sessionPending = false;
       setState("error", msg.details || "signalling error");
       break;
   }

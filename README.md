@@ -41,7 +41,7 @@ any of them took it, so the acknowledgement would not prove the desktop received
 anything. Addressed to the video stream, the acknowledgement is waylanddisplaysrc's own
 verdict. `cstream-input` (the test client) does the same.
 
-The stream follows the viewer's size live (the gateway's control socket, `resize W H`).
+The stream follows the viewer's size live (the streamer's control socket, `resize W H`).
 Any size inside the chosen encoder's own limits applies exactly, provided it is even
 in both dimensions, the one constraint 4:2:0 imposes. So 1366x768, a portrait 390x844
 and 4096x2160 on NVENC all stream at their own size. The limits are read from the
