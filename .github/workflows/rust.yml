@@ -21,7 +21,7 @@ jobs:
 
       - name: this job keeps fork pull requests off the fleet
         run: |
-          grep -qF "head.repo.fork == true) && 'ubuntu-latest'" .github/workflows/rust.yml
+          grep -qE "^    runs-on: .*head\.repo\.fork == true\) && 'ubuntu-latest'" .github/workflows/rust.yml
 
       - name: Native build dependencies
         # gstreamer-rs binds against the system GStreamer; without -dev the build
