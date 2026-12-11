@@ -9,12 +9,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # The org's self-hosted fleet. A FORK PR runs untrusted code and never lands on it: the
+    # runners are long-lived and keep state between jobs.
+    runs-on: ${{ (github.event.pull_request.head.repo.fork == true) && 'ubuntu-latest' || (vars.CI_RUNNER_LABEL || 'opencharly-ubuntu') }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: this job keeps fork pull requests off the fleet
+        run: |
+          grep -qF "head.repo.fork == true) && 'ubuntu-latest'" .github/workflows/rust.yml
 
       - name: Native build dependencies
         # gstreamer-rs binds against the system GStreamer; without -dev the build
@@ -39,6 +46,12 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
+
+      # The fleet runners ship no Go toolchain, and they keep their own module cache.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
 
       - name: Format
         run: cargo fmt --all --check
